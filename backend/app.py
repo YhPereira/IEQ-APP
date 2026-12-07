@@ -1,33 +1,93 @@
 import os
+import sqlite3
+from contextlib import asynccontextmanager, contextmanager
 from datetime import datetime, timedelta, timezone
-from typing import Literal, Optional
+from pathlib import Path
+from typing import Any, AsyncIterator, Iterator, Literal, Optional
 
 import bcrypt
 import jwt
-import psycopg
 from dotenv import load_dotenv
-from fastapi import Depends, FastAPI, HTTPException, status
+from fastapi import Depends, FastAPI, HTTPException, Request, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from psycopg.rows import dict_row
 from pydantic import BaseModel, EmailStr
 
 load_dotenv()
 
-DATABASE_URL = os.getenv(
-    "DATABASE_URL",
-    "postgresql://postgres:postgres@localhost:5432/quadrangular_cobilandia",
-)
+DATABASE_PATH = Path(
+    os.getenv(
+        "DATABASE_PATH",
+        str(Path(__file__).resolve().with_name("ieq.db")),
+    )
+).expanduser()
 JWT_SECRET = os.getenv("JWT_SECRET", "troque-essa-chave-secreta-em-producao")
 JWT_ALGORITHM = "HS256"
+BOOLEAN_COLUMNS = {"is_visitante", "ativo", "concluido"}
 
-app = FastAPI(title="API Igreja do Evangelho Quadrangular - Cobilândia")
+
+def sqlite_dict_row(
+    cursor: sqlite3.Cursor,
+    row: tuple[Any, ...],
+) -> dict[str, Any]:
+    result = {}
+    for index, column in enumerate(cursor.description):
+        name = column[0]
+        value = row[index]
+        result[name] = bool(value) if name in BOOLEAN_COLUMNS and value is not None else value
+    return result
+
+
+@contextmanager
+def get_conn() -> Iterator[sqlite3.Connection]:
+    DATABASE_PATH.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(DATABASE_PATH, timeout=5)
+    conn.row_factory = sqlite_dict_row
+    conn.execute("PRAGMA foreign_keys = ON")
+    try:
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+@contextmanager
+def get_cursor(conn: sqlite3.Connection) -> Iterator[sqlite3.Cursor]:
+    cur = conn.cursor()
+    try:
+        yield cur
+    finally:
+        cur.close()
+
+
+def initialize_database() -> None:
+    schema = Path(__file__).with_name("schema.sql").read_text(encoding="utf-8")
+    with get_conn() as conn:
+        conn.executescript(schema)
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    initialize_database()
+    yield
+
+
+app = FastAPI(
+    title="API Igreja do Evangelho Quadrangular - Cobilândia",
+    lifespan=lifespan,
+)
 
 cors_origins = [
     origin.strip()
     for origin in os.getenv(
         "CORS_ORIGINS",
-        "http://127.0.0.1:5500,http://localhost:5500",
+        "http://127.0.0.1:5500,http://localhost:5500,"
+        "http://127.0.0.1:5173,http://localhost:5173,"
+        "http://127.0.0.1:3000,http://localhost:3000",
     ).split(",")
     if origin.strip()
 ]
@@ -40,11 +100,21 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
+@app.exception_handler(sqlite3.OperationalError)
+def database_connection_error(
+    _request: Request,
+    _exc: sqlite3.OperationalError,
+) -> JSONResponse:
+    return JSONResponse(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        content={
+            "detail": "Não foi possível acessar o banco SQLite. Confira DATABASE_PATH e as permissões do arquivo."
+        },
+    )
+
+
 security = HTTPBearer()
-
-
-def get_conn():
-    return psycopg.connect(DATABASE_URL, row_factory=dict_row)
 
 
 def gerar_hash_senha(senha: str) -> str:
@@ -79,12 +149,12 @@ def obter_usuario_atual(
         )
 
     with get_conn() as conn:
-        with conn.cursor() as cur:
+        with get_cursor(conn) as cur:
             cur.execute(
                 """
                 SELECT id, nome_completo, email, telefone, endereco, is_visitante, role
                 FROM usuarios
-                WHERE id = %s
+                WHERE id = ?
                 """,
                 (user_id,),
             )
@@ -199,8 +269,8 @@ def cadastrar_usuario(payload: CadastroRequest):
     senha_hash = gerar_hash_senha(payload.senha)
 
     with get_conn() as conn:
-        with conn.cursor() as cur:
-            cur.execute("SELECT id FROM usuarios WHERE email = %s", (payload.email.lower(),))
+        with get_cursor(conn) as cur:
+            cur.execute("SELECT id FROM usuarios WHERE email = ?", (payload.email.lower(),))
             if cur.fetchone():
                 raise HTTPException(status_code=409, detail="E-mail já cadastrado.")
 
@@ -209,7 +279,7 @@ def cadastrar_usuario(payload: CadastroRequest):
                 INSERT INTO usuarios (
                     nome_completo, email, senha_hash, telefone, endereco, is_visitante, role
                 )
-                VALUES (%s, %s, %s, %s, %s, %s, 'usuario')
+                VALUES (?, ?, ?, ?, ?, ?, 'usuario')
                 RETURNING id, nome_completo, email, telefone, endereco, is_visitante, role
                 """,
                 (
@@ -229,7 +299,7 @@ def cadastrar_usuario(payload: CadastroRequest):
                     INSERT INTO pedidos_oracao_visitas (
                         usuario_id, tipo, nome_visitante, telefone_visitante, endereco_visitante, mensagem
                     )
-                    VALUES (%s, 'oracao', %s, %s, %s, %s)
+                    VALUES (?, 'oracao', ?, ?, ?, ?)
                     """,
                     (
                         usuario["id"],
@@ -248,12 +318,12 @@ def cadastrar_usuario(payload: CadastroRequest):
 @app.post("/api/login")
 def login(payload: LoginRequest):
     with get_conn() as conn:
-        with conn.cursor() as cur:
+        with get_cursor(conn) as cur:
             cur.execute(
                 """
                 SELECT id, nome_completo, email, senha_hash, telefone, endereco, is_visitante, role
                 FROM usuarios
-                WHERE email = %s
+                WHERE email = ?
                 """,
                 (payload.email.lower(),),
             )
@@ -282,12 +352,12 @@ def atualizar_perfil(
             detail="O nome completo é obrigatório.",
         )
     with get_conn() as conn:
-        with conn.cursor() as cur:
+        with get_cursor(conn) as cur:
             cur.execute(
                 """
                 UPDATE usuarios
-                SET nome_completo = %s, telefone = %s, endereco = %s
-                WHERE id = %s
+                SET nome_completo = ?, telefone = ?, endereco = ?
+                WHERE id = ?
                 RETURNING id, nome_completo, email, telefone, endereco, is_visitante, role
                 """,
                 (
@@ -311,13 +381,13 @@ def criar_pedido(
         raise HTTPException(status_code=400, detail="A mensagem é obrigatória.")
 
     with get_conn() as conn:
-        with conn.cursor() as cur:
+        with get_cursor(conn) as cur:
             cur.execute(
                 """
                 INSERT INTO pedidos_oracao_visitas (
                     usuario_id, tipo, nome_visitante, telefone_visitante, endereco_visitante, mensagem
                 )
-                VALUES (%s, %s, %s, %s, %s, %s)
+                VALUES (?, ?, ?, ?, ?, ?)
                 RETURNING *
                 """,
                 (
@@ -338,7 +408,7 @@ def criar_pedido(
 def listar_pedidos(usuario: dict = Depends(obter_usuario_atual)):
     exigir_role(usuario, ("pastor", "admin"))
     with get_conn() as conn:
-        with conn.cursor() as cur:
+        with get_cursor(conn) as cur:
             cur.execute("SELECT * FROM pedidos_oracao_visitas ORDER BY criado_em DESC")
             return cur.fetchall()
 
@@ -346,12 +416,12 @@ def listar_pedidos(usuario: dict = Depends(obter_usuario_atual)):
 @app.get("/api/conteudos")
 def listar_conteudos(tipo: Optional[TipoConteudo] = None):
     with get_conn() as conn:
-        with conn.cursor() as cur:
+        with get_cursor(conn) as cur:
             if tipo:
                 cur.execute(
                     """
                     SELECT * FROM conteudos_mural
-                    WHERE ativo = TRUE AND tipo = %s
+                    WHERE ativo = TRUE AND tipo = ?
                     ORDER BY criado_em DESC
                     """,
                     (tipo,),
@@ -376,11 +446,11 @@ def criar_conteudo(
     if not payload.titulo.strip():
         raise HTTPException(status_code=400, detail="O título é obrigatório.")
     with get_conn() as conn:
-        with conn.cursor() as cur:
+        with get_cursor(conn) as cur:
             cur.execute(
                 """
                 INSERT INTO conteudos_mural (tipo, titulo, descricao, url_midia, ativo, criado_por)
-                VALUES (%s, %s, %s, %s, %s, %s)
+                VALUES (?, ?, ?, ?, ?, ?)
                 RETURNING *
                 """,
                 (
@@ -400,12 +470,12 @@ def criar_conteudo(
 @app.get("/api/agenda")
 def listar_agenda(categoria: Optional[CategoriaAgenda] = None):
     with get_conn() as conn:
-        with conn.cursor() as cur:
+        with get_cursor(conn) as cur:
             if categoria:
                 cur.execute(
                     """
                     SELECT * FROM agenda_escalas
-                    WHERE categoria = %s
+                    WHERE categoria = ?
                     ORDER BY data_evento ASC
                     """,
                     (categoria,),
@@ -424,13 +494,13 @@ def criar_agenda(
     if not payload.titulo.strip():
         raise HTTPException(status_code=400, detail="O título é obrigatório.")
     with get_conn() as conn:
-        with conn.cursor() as cur:
+        with get_cursor(conn) as cur:
             cur.execute(
                 """
                 INSERT INTO agenda_escalas (
                     titulo, categoria, ministerio_departamento, descricao, data_evento, criado_por
                 )
-                VALUES (%s, %s, %s, %s, %s, %s)
+                VALUES (?, ?, ?, ?, ?, ?)
                 RETURNING *
                 """,
                 (
@@ -438,7 +508,7 @@ def criar_agenda(
                     payload.categoria,
                     payload.ministerio_departamento,
                     payload.descricao,
-                    payload.data_evento,
+                    payload.data_evento.isoformat(),
                     usuario["id"],
                 ),
             )
@@ -450,14 +520,14 @@ def criar_agenda(
 @app.get("/api/discipulados")
 def listar_discipulados(usuario: dict = Depends(obter_usuario_atual)):
     with get_conn() as conn:
-        with conn.cursor() as cur:
+        with get_cursor(conn) as cur:
             if usuario["role"] in ("pastor", "admin"):
                 cur.execute("SELECT * FROM discipulados ORDER BY data_encontro ASC")
             else:
                 cur.execute(
                     """
                     SELECT * FROM discipulados
-                    WHERE discipulador_id = %s OR discipulo_id = %s
+                    WHERE discipulador_id = ? OR discipulo_id = ?
                     ORDER BY data_encontro ASC
                     """,
                     (usuario["id"], usuario["id"]),
@@ -472,19 +542,19 @@ def criar_discipulado(
 ):
     exigir_role(usuario, ("pastor", "admin"))
     with get_conn() as conn:
-        with conn.cursor() as cur:
+        with get_cursor(conn) as cur:
             cur.execute(
                 """
                 INSERT INTO discipulados (
                     discipulador_id, discipulo_id, data_encontro, observacoes, concluido
                 )
-                VALUES (%s, %s, %s, %s, %s)
+                VALUES (?, ?, ?, ?, ?)
                 RETURNING *
                 """,
                 (
                     payload.discipulador_id,
                     payload.discipulo_id,
-                    payload.data_encontro,
+                    payload.data_encontro.isoformat(),
                     payload.observacoes,
                     payload.concluido,
                 ),

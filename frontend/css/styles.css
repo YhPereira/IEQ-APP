@@ -1,12 +1,16 @@
 :root {
-  --bg: #0f1115;
-  --surface: #181c24;
-  --surface-alt: #222834;
-  --text: #f3f5f8;
-  --muted: #9aa4b2;
-  --primary: #e63946;
-  --accent: #f4a261;
-  --border: #2c3444;
+  --bg: #11111b;
+  --surface: #1a1a29;
+  --surface-alt: #252538;
+  --text: #f5f3fa;
+  --muted: #aaa6bb;
+  --brand-red: #e63946;
+  --brand-yellow: #f2c230;
+  --brand-blue: #3478d4;
+  --brand-purple: #8752bd;
+  --primary: var(--brand-red);
+  --accent: var(--brand-yellow);
+  --border: #39344e;
   --radius: 14px;
 }
 
@@ -15,6 +19,28 @@
   margin: 0;
   padding: 0;
   font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+}
+
+button:not(:disabled) {
+  --button-accent: var(--brand-red);
+  transition:
+    transform 180ms ease,
+    box-shadow 180ms ease,
+    filter 180ms ease;
+}
+
+button:not(:disabled):hover,
+button:not(:disabled):focus-visible {
+  transform: translateY(-3px) scale(1.02);
+  border-color: var(--button-accent);
+  box-shadow:
+    0 0 0 2px var(--button-accent),
+    0 8px 18px color-mix(in srgb, var(--button-accent) 38%, transparent);
+  filter: brightness(1.06);
+}
+
+button:not(:disabled):active {
+  transform: translateY(-1px) scale(0.98);
 }
 
 body {
@@ -30,24 +56,55 @@ body {
 }
 
 .topbar {
+  position: relative;
   display: flex;
-  justify-content: space-between;
+  justify-content: center;
   align-items: center;
+  padding-top: 40px;
   margin-bottom: 16px;
 }
 
-.badge-igreja {
-  font-size: 0.72rem;
-  letter-spacing: 0.08em;
-  color: var(--accent);
-  font-weight: 700;
+.church-brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  text-align: center;
+}
+
+.church-logo-frame {
+  width: 180px;
+  height: 112px;
+  overflow: hidden;
+}
+
+.church-logo {
+  display: block;
+  width: 180px;
+  height: 180px;
+  object-fit: contain;
+  mix-blend-mode: screen;
+  transform: translateY(-42px);
 }
 
 .topbar h1 {
-  font-size: 1.2rem;
+  max-width: 290px;
+  font-size: 1.08rem;
+  line-height: 1.3;
+}
+
+.church-location {
+  color: var(--brand-yellow);
+  font-size: 0.9rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 
 .topbar-actions {
+  position: absolute;
+  top: 0;
+  right: 0;
   display: flex;
   gap: 8px;
 }
@@ -61,6 +118,14 @@ body {
   padding: 8px 12px;
   cursor: pointer;
   font-size: 0.85rem;
+}
+
+.topbar-actions .icon-btn:first-child {
+  --button-accent: var(--brand-blue);
+}
+
+.topbar-actions .icon-btn:last-child {
+  --button-accent: var(--brand-purple);
 }
 
 .card {
@@ -79,6 +144,7 @@ body {
 }
 
 .tab-btn {
+  --button-accent: var(--brand-red);
   padding: 10px;
   border-radius: 10px;
   border: 1px solid var(--border);
@@ -86,6 +152,10 @@ body {
   color: var(--muted);
   font-weight: 600;
   cursor: pointer;
+}
+
+.tab-btn[data-auth-tab="cadastro"] {
+  --button-accent: var(--brand-yellow);
 }
 
 .tab-btn.active {
@@ -117,6 +187,13 @@ select {
   padding: 10px 12px;
   color: var(--text);
   font-size: 0.95rem;
+}
+
+input:focus,
+textarea:focus,
+select:focus {
+  border-color: var(--brand-blue);
+  outline: 2px solid rgba(52, 120, 212, 0.25);
 }
 
 .checkbox-row {
@@ -152,6 +229,10 @@ select {
   cursor: pointer;
 }
 
+#cadastroForm .btn-primary {
+  --button-accent: var(--brand-yellow);
+}
+
 .quick-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -171,6 +252,26 @@ select {
   gap: 8px;
   cursor: pointer;
   text-align: center;
+}
+
+.grid-item:nth-child(4n + 1) {
+  --button-accent: var(--brand-red);
+  border-top-color: var(--button-accent);
+}
+
+.grid-item:nth-child(4n + 2) {
+  --button-accent: var(--brand-yellow);
+  border-top-color: var(--button-accent);
+}
+
+.grid-item:nth-child(4n + 3) {
+  --button-accent: var(--brand-blue);
+  border-top-color: var(--button-accent);
+}
+
+.grid-item:nth-child(4n) {
+  --button-accent: var(--brand-purple);
+  border-top-color: var(--button-accent);
 }
 
 .grid-item span {
@@ -200,10 +301,67 @@ select {
   font-size: 0.78rem;
 }
 
+.social-bar a[href^="https://www.instagram.com/"] {
+  --button-accent: var(--brand-purple);
+  transition:
+    transform 180ms ease,
+    border-color 180ms ease,
+    background-color 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.social-bar a[href^="https://www.instagram.com/"]:hover,
+.social-bar a[href^="https://www.instagram.com/"]:focus-visible {
+  transform: translateY(-4px) scale(1.04);
+  border-color: var(--button-accent);
+  background: rgba(135, 82, 189, 0.18);
+  box-shadow:
+    0 0 0 2px var(--button-accent),
+    0 8px 18px color-mix(in srgb, var(--button-accent) 38%, transparent);
+}
+
+.social-bar a[href^="https://www.instagram.com/"]:active {
+  transform: translateY(-1px) scale(0.98);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button:not(:disabled) {
+    transition: none;
+  }
+
+  button:not(:disabled):hover,
+  button:not(:disabled):focus-visible,
+  button:not(:disabled):active {
+    transform: none;
+  }
+
+  .social-bar a[href^="https://www.instagram.com/"] {
+    transition: none;
+  }
+
+  .social-bar a[href^="https://www.instagram.com/"]:hover,
+  .social-bar a[href^="https://www.instagram.com/"]:focus-visible,
+  .social-bar a[href^="https://www.instagram.com/"]:active {
+    transform: none;
+  }
+}
+
 .role-bar {
   display: flex;
   gap: 8px;
   margin-bottom: 14px;
+}
+
+.btn-role {
+  border-color: var(--button-accent);
+}
+
+#btnPainelPastor {
+  --button-accent: var(--brand-blue);
+}
+
+#btnPainelAdmin {
+  --button-accent: var(--brand-purple);
 }
 
 .list-card {

@@ -1,4 +1,8 @@
-const API_BASE = "http://127.0.0.1:8000";
+const API_BASE =
+  window.IEQ_API_BASE ||
+  (window.location.protocol === "file:"
+    ? "http://127.0.0.1:8000"
+    : `${window.location.protocol}//${window.location.hostname}:8000`);
 
 let authToken = localStorage.getItem("ieq_token") || "";
 let currentUser = null;
@@ -54,7 +58,14 @@ async function apiFetch(path, options = {}) {
   if (authToken) {
     headers.Authorization = `Bearer ${authToken}`;
   }
-  const response = await fetch(`${API_BASE}${path}`, { ...options, headers });
+  let response;
+  try {
+    response = await fetch(`${API_BASE}${path}`, { ...options, headers });
+  } catch {
+    throw new Error(
+      `Não foi possível conectar à API (${API_BASE}). Inicie o backend e confira a configuração CORS.`
+    );
+  }
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
     throw new Error(data.detail || "Erro na requisição.");
