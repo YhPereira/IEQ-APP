@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IEQ Cobilândia</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div>
+        <span class="badge-igreja">IEQ COBILÂNDIA</span>
+        <h1>Evangelho Quadrangular</h1>
+      </div>
+      <div class="topbar-actions">
+        <button id="btnPerfilTop" class="icon-btn hidden" title="Meu Perfil">👤</button>
+        <button id="btnSair" class="icon-btn hidden" title="Sair">Sair</button>
+      </div>
+    </header>
+
+    <section id="authSection" class="card">
+      <div class="tabs">
+        <button class="tab-btn active" data-auth-tab="login">Entrar</button>
+        <button class="tab-btn" data-auth-tab="cadastro">Criar Conta</button>
+      </div>
+
+      <form id="loginForm" class="stack">
+        <label>
+          E-mail
+          <input type="email" id="loginEmail" required placeholder="seuemail@exemplo.com" />
+        </label>
+        <label>
+          Senha
+          <input type="password" id="loginSenha" required placeholder="••••••••" />
+        </label>
+        <button type="submit" class="btn-primary">Entrar no App</button>
+      </form>
+
+      <form id="cadastroForm" class="stack hidden">
+        <label>
+          Nome completo
+          <input type="text" id="cadNome" required placeholder="Digite seu nome completo" />
+        </label>
+        <label>
+          E-mail
+          <input type="email" id="cadEmail" required placeholder="seuemail@exemplo.com" />
+        </label>
+        <label>
+          Senha
+          <input type="password" id="cadSenha" required placeholder="Crie uma senha" />
+        </label>
+
+        <label class="checkbox-row">
+          <input type="checkbox" id="cadVisitante" />
+          <span>Sou visitante na igreja</span>
+        </label>
+
+        <div id="visitanteFields" class="visitante-box hidden">
+          <p class="hint">Preencha seus dados para que nossa equipe possa acolher você:</p>
+          <label>
+            Telefone
+            <input type="tel" id="cadTelefone" placeholder="(27) 99999-9999" />
+          </label>
+          <label>
+            Endereço
+            <input type="text" id="cadEndereco" placeholder="Rua, número, bairro" />
+          </label>
+          <label>
+            Pedido de oração (opcional)
+            <textarea id="cadPedidoOracao" rows="3" placeholder="Escreva seu pedido de oração"></textarea>
+          </label>
+        </div>
+
+        <button type="submit" class="btn-primary">Finalizar Cadastro</button>
+      </form>
+
+      <p id="authFeedback" class="feedback"></p>
+    </section>
+
+    <main id="appMain" class="hidden">
+      <nav class="quick-grid" aria-label="Acesso rápido">
+        <button class="grid-item" data-view="igreja"><span>⛪</span><strong>IGREJA</strong></button>
+        <button class="grid-item" data-view="plano_leitura"><span>📖</span><strong>PLANO DE LEITURA</strong></button>
+        <button class="grid-item" data-view="ministerios"><span>🔥</span><strong>MINISTÉRIOS</strong></button>
+        <button class="grid-item" data-view="biblia"><span>✝️</span><strong>BÍBLIA</strong></button>
+        <button class="grid-item" data-view="eventos"><span>📅</span><strong>EVENTOS</strong></button>
+        <button class="grid-item" data-view="doacao"><span>❤️</span><strong>DOAÇÃO</strong></button>
+        <button class="grid-item" data-view="evento_ao_vivo"><span>🎥</span><strong>EVENTO AO VIVO</strong></button>
+        <button class="grid-item" data-view="mensagens"><span>▶️</span><strong>MENSAGENS</strong></button>
+        <button class="grid-item" data-view="devocionais"><span>🕊️</span><strong>DEVOCIONAIS</strong></button>
+        <button class="grid-item" data-view="mural_oracoes"><span>🙏</span><strong>MURAL DE ORAÇÕES</strong></button>
+        <button class="grid-item" data-view="noticias"><span>📰</span><strong>NOTÍCIAS</strong></button>
+        <button class="grid-item" data-view="publicacoes"><span>📄</span><strong>PUBLICAÇÕES</strong></button>
+        <button class="grid-item" data-view="agenda"><span>🗓️</span><strong>AGENDA & ESCALAS</strong></button>
+        <button class="grid-item" data-view="discipulado"><span>🤝</span><strong>DISCIPULADO</strong></button>
+        <button class="grid-item" data-view="perfil"><span>👤</span><strong>MEU PERFIL</strong></button>
+      </nav>
+
+      <section class="social-bar">
+        <a href="#" target="_blank" rel="noopener">Instagram</a>
+        <a href="#" target="_blank" rel="noopener">Facebook</a>
+        <a href="#" target="_blank" rel="noopener">Telegram</a>
+        <a href="#" target="_blank" rel="noopener">Spotify</a>
+      </section>
+
+      <div id="roleShortcuts" class="role-bar hidden">
+        <button id="btnPainelPastor" class="btn-role hidden" data-view="painel_pastor">Área Pastoral</button>
+        <button id="btnPainelAdmin" class="btn-role hidden" data-view="painel_admin">Publicar Conteúdo (Admin)</button>
+      </div>
+
+      <section id="viewContainer" class="card view-panel"></section>
+    </main>
+  </div>
+
+  <script src="js/app.js"></script>
+</body>
+</html>
