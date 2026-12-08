@@ -4,22 +4,39 @@ const API_BASE =
     ? "http://127.0.0.1:8000"
     : `${window.location.protocol}//${window.location.hostname}:8000`);
 
-let authToken = localStorage.getItem("ieq_token") || "";
-let currentUser = null;
+function lerSessaoArmazenada(storage, persistente) {
+  const token = storage.getItem("ieq_token");
+  const dadosUsuario = storage.getItem("ieq_user");
+  if (!token || !dadosUsuario) return null;
 
-try {
-  const savedUser = localStorage.getItem("ieq_user");
-  currentUser = savedUser ? JSON.parse(savedUser) : null;
-} catch {
-  localStorage.removeItem("ieq_user");
-  currentUser = null;
+  try {
+    const usuario = JSON.parse(dadosUsuario);
+    if (!usuario || typeof usuario !== "object" || Array.isArray(usuario)) return null;
+    return { token, usuario, persistente };
+  } catch {
+    return null;
+  }
 }
 
-if (!authToken || !currentUser) {
-  authToken = "";
-  currentUser = null;
-  localStorage.removeItem("ieq_token");
-  localStorage.removeItem("ieq_user");
+function limparSessaoArmazenada(storage) {
+  storage.removeItem("ieq_token");
+  storage.removeItem("ieq_user");
+}
+
+const savedSession =
+  lerSessaoArmazenada(localStorage, true) ||
+  lerSessaoArmazenada(sessionStorage, false);
+let authToken = savedSession ? savedSession.token : "";
+let currentUser = savedSession ? savedSession.usuario : null;
+let authStorage = savedSession
+  ? (savedSession.persistente ? localStorage : sessionStorage)
+  : null;
+
+if (savedSession) {
+  limparSessaoArmazenada(savedSession.persistente ? sessionStorage : localStorage);
+} else {
+  limparSessaoArmazenada(localStorage);
+  limparSessaoArmazenada(sessionStorage);
 }
 
 const authSection = document.getElementById("authSection");
@@ -92,19 +109,24 @@ function safeLink(value) {
   }
 }
 
-function salvarSessao(token, usuario) {
+function salvarSessao(token, usuario, manterConectado = false) {
   authToken = token;
   currentUser = usuario;
-  localStorage.setItem("ieq_token", token);
-  localStorage.setItem("ieq_user", JSON.stringify(usuario));
+  const storage = manterConectado ? localStorage : sessionStorage;
+  const outroStorage = manterConectado ? sessionStorage : localStorage;
+  authStorage = storage;
+  limparSessaoArmazenada(outroStorage);
+  storage.setItem("ieq_token", token);
+  storage.setItem("ieq_user", JSON.stringify(usuario));
   atualizarInterfaceSessao();
 }
 
 function encerrarSessao() {
   authToken = "";
   currentUser = null;
-  localStorage.removeItem("ieq_token");
-  localStorage.removeItem("ieq_user");
+  authStorage = null;
+  limparSessaoArmazenada(localStorage);
+  limparSessaoArmazenada(sessionStorage);
   atualizarInterfaceSessao();
 }
 
@@ -138,7 +160,11 @@ loginForm.addEventListener("submit", async (e) => {
         senha: document.getElementById("loginSenha").value,
       }),
     });
-    salvarSessao(data.token, data.usuario);
+    salvarSessao(
+      data.token,
+      data.usuario,
+      document.getElementById("loginRemember").checked
+    );
   } catch (err) {
     authFeedback.textContent = err.message;
   }
@@ -221,7 +247,7 @@ async function renderView(view) {
           }),
         });
         currentUser = atualizado;
-        localStorage.setItem("ieq_user", JSON.stringify(atualizado));
+        authStorage.setItem("ieq_user", JSON.stringify(atualizado));
         document.getElementById("perfilFeedback").textContent = "Dados atualizados com sucesso.";
       } catch (err) {
         document.getElementById("perfilFeedback").textContent = err.message;

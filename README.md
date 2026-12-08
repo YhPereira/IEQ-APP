@@ -4,7 +4,7 @@ Aplicação web mobile-first desenvolvida para a Igreja do Evangelho Quadrangula
 
 Tecnologias Utilizadas
 
-Banco de Dados: SQLite (sqlite3 nativo do Python, armazenado em backend/quadrangular_cobilandia.db)
+Banco de Dados: SQLite (sqlite3 nativo do Python, armazenado em backend/ieq.db)
 
 Back-end: Python + FastAPI (PyJWT, bcrypt, pydantic)
 
@@ -51,7 +51,7 @@ quadrangular-cobilandia-app/
 │   ├── app.py                        # API REST em FastAPI, autenticação JWT e regras de acesso
 │   ├── requirements.txt              # Dependências Python
 │   ├── schema.sql                    # Script SQLite executado automaticamente ao iniciar a API
-│   └── quadrangular_cobilandia.db    # Banco SQLite gerado automaticamente (ignorar no Git)
+│   └── ieq.db                         # Banco SQLite gerado automaticamente (ignorar no Git)
 ├── frontend/
 │   ├── index.html                    # Estrutura das telas e grade mobile-first
 │   ├── css/
@@ -84,7 +84,7 @@ pip install -r backend/requirements.txt
 
 (Opcional) Crie um arquivo .env na raiz do projeto caso queira personalizar o caminho do banco ou a chave JWT:
 
-SQLITE_PATH=backend/quadrangular_cobilandia.db
+DATABASE_PATH=backend/ieq.db
 JWT_SECRET=sua-chave-secreta-segura
 
 

@@ -136,6 +136,10 @@ body {
   margin-bottom: 16px;
 }
 
+#authSection {
+  border-top: 3px solid var(--brand-purple);
+}
+
 .tabs {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -154,14 +158,28 @@ body {
   cursor: pointer;
 }
 
+#authSection .tab-btn[data-auth-tab="login"] {
+  border-color: rgba(230, 57, 70, 0.55);
+}
+
 .tab-btn[data-auth-tab="cadastro"] {
   --button-accent: var(--brand-yellow);
+}
+
+#authSection .tab-btn[data-auth-tab="cadastro"] {
+  border-color: rgba(242, 194, 48, 0.55);
 }
 
 .tab-btn.active {
   background: var(--primary);
   color: #fff;
   border-color: var(--primary);
+}
+
+.tab-btn.active[data-auth-tab="cadastro"] {
+  background: var(--brand-yellow);
+  color: #211a05;
+  border-color: var(--brand-yellow);
 }
 
 .stack {
@@ -178,6 +196,14 @@ label {
   color: var(--muted);
 }
 
+input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+  padding: 0;
+  accent-color: var(--brand-purple);
+}
+
 input,
 textarea,
 select {
@@ -189,11 +215,29 @@ select {
   font-size: 0.95rem;
 }
 
+#authSection input[type="email"] {
+  border-color: rgba(52, 120, 212, 0.55);
+}
+
+#authSection input[type="password"] {
+  border-color: rgba(135, 82, 189, 0.55);
+}
+
 input:focus,
 textarea:focus,
 select:focus {
   border-color: var(--brand-blue);
   outline: 2px solid rgba(52, 120, 212, 0.25);
+}
+
+#authSection input[type="email"]:focus {
+  border-color: var(--brand-blue);
+  outline-color: rgba(52, 120, 212, 0.3);
+}
+
+#authSection input[type="password"]:focus {
+  border-color: var(--brand-purple);
+  outline-color: rgba(135, 82, 189, 0.3);
 }
 
 .checkbox-row {
@@ -210,8 +254,8 @@ select:focus {
   gap: 10px;
   padding: 12px;
   border-radius: 10px;
-  background: rgba(244, 162, 97, 0.08);
-  border: 1px dashed var(--accent);
+  background: rgba(135, 82, 189, 0.08);
+  border: 1px dashed var(--brand-yellow);
 }
 
 .hint {
@@ -231,6 +275,8 @@ select:focus {
 
 #cadastroForm .btn-primary {
   --button-accent: var(--brand-yellow);
+  background: var(--brand-yellow);
+  color: #211a05;
 }
 
 .quick-grid {
@@ -301,8 +347,7 @@ select:focus {
   font-size: 0.78rem;
 }
 
-.social-bar a[href^="https://www.instagram.com/"] {
-  --button-accent: var(--brand-purple);
+.social-bar a {
   transition:
     transform 180ms ease,
     border-color 180ms ease,
@@ -310,17 +355,33 @@ select:focus {
     box-shadow 180ms ease;
 }
 
-.social-bar a[href^="https://www.instagram.com/"]:hover,
-.social-bar a[href^="https://www.instagram.com/"]:focus-visible {
+.social-bar a:nth-child(4n + 1) {
+  --button-accent: var(--brand-red);
+}
+
+.social-bar a:nth-child(4n + 2) {
+  --button-accent: var(--brand-yellow);
+}
+
+.social-bar a:nth-child(4n + 3) {
+  --button-accent: var(--brand-blue);
+}
+
+.social-bar a:nth-child(4n) {
+  --button-accent: var(--brand-purple);
+}
+
+.social-bar a:hover,
+.social-bar a:focus-visible {
   transform: translateY(-4px) scale(1.04);
   border-color: var(--button-accent);
-  background: rgba(135, 82, 189, 0.18);
+  background: color-mix(in srgb, var(--button-accent) 18%, var(--surface));
   box-shadow:
     0 0 0 2px var(--button-accent),
     0 8px 18px color-mix(in srgb, var(--button-accent) 38%, transparent);
 }
 
-.social-bar a[href^="https://www.instagram.com/"]:active {
+.social-bar a:active {
   transform: translateY(-1px) scale(0.98);
 }
 
@@ -335,13 +396,13 @@ select:focus {
     transform: none;
   }
 
-  .social-bar a[href^="https://www.instagram.com/"] {
+  .social-bar a {
     transition: none;
   }
 
-  .social-bar a[href^="https://www.instagram.com/"]:hover,
-  .social-bar a[href^="https://www.instagram.com/"]:focus-visible,
-  .social-bar a[href^="https://www.instagram.com/"]:active {
+  .social-bar a:hover,
+  .social-bar a:focus-visible,
+  .social-bar a:active {
     transform: none;
   }
 }
