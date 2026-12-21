@@ -1,43 +1,7 @@
-const API_BASE =
-  window.IEQ_API_BASE ||
-  (window.location.protocol === "file:"
-    ? "http://127.0.0.1:8000"
-    : `${window.location.protocol}//${window.location.hostname}:8000`);
+const API_BASE = "http://127.0.0.1:8000";
 
-function lerSessaoArmazenada(storage, persistente) {
-  const token = storage.getItem("ieq_token");
-  const dadosUsuario = storage.getItem("ieq_user");
-  if (!token || !dadosUsuario) return null;
-
-  try {
-    const usuario = JSON.parse(dadosUsuario);
-    if (!usuario || typeof usuario !== "object" || Array.isArray(usuario)) return null;
-    return { token, usuario, persistente };
-  } catch {
-    return null;
-  }
-}
-
-function limparSessaoArmazenada(storage) {
-  storage.removeItem("ieq_token");
-  storage.removeItem("ieq_user");
-}
-
-const savedSession =
-  lerSessaoArmazenada(localStorage, true) ||
-  lerSessaoArmazenada(sessionStorage, false);
-let authToken = savedSession ? savedSession.token : "";
-let currentUser = savedSession ? savedSession.usuario : null;
-let authStorage = savedSession
-  ? (savedSession.persistente ? localStorage : sessionStorage)
-  : null;
-
-if (savedSession) {
-  limparSessaoArmazenada(savedSession.persistente ? sessionStorage : localStorage);
-} else {
-  limparSessaoArmazenada(localStorage);
-  limparSessaoArmazenada(sessionStorage);
-}
+let authToken = localStorage.getItem("ieq_token") || "";
+let currentUser = JSON.parse(localStorage.getItem("ieq_user") || "null");
 
 const authSection = document.getElementById("authSection");
 const appMain = document.getElementById("appMain");
@@ -48,6 +12,113 @@ const loginForm = document.getElementById("loginForm");
 const cadastroForm = document.getElementById("cadastroForm");
 const cadVisitante = document.getElementById("cadVisitante");
 const visitanteFields = document.getElementById("visitanteFields");
+
+function escapeHtml(value) {
+  const entities = {
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;",
+  };
+  return String(value ?? "").replace(/[&<>"']/g, (character) => entities[character]);
+}
+
+function safeExternalUrl(value) {
+  try {
+    const url = new URL(value);
+    if (url.protocol === "http:" || url.protocol === "https:") {
+      return escapeHtml(url.href);
+    }
+  } catch {
+    return "";
+  }
+  return "";
+}
+
+const sectionFormConfig = {
+  igreja: {
+    title: "Informações da igreja",
+    description: "Texto / informações",
+    reference: "Endereço ou contato",
+    details: "Horários e observações",
+    date: false,
+    url: false,
+  },
+  plano_leitura: {
+    title: "Plano de leitura",
+    description: "Leitura e orientação do dia",
+    reference: "Referência bíblica",
+    details: "Observações",
+    date: true,
+    url: true,
+  },
+  ministerios: {
+    title: "Ministério",
+    description: "Descrição do ministério",
+    reference: "Liderança",
+    details: "Horários e local",
+    date: false,
+    url: false,
+  },
+  biblia: {
+    title: "Tema ou passagem bíblica",
+    description: "Texto bíblico ou explicação",
+    reference: "Livro e capítulo",
+    details: "Tradução / versão",
+    date: false,
+    url: false,
+  },
+  doacao: {
+    title: "Método de doação",
+    description: "Instruções para contribuir",
+    reference: "Chave Pix ou dados bancários",
+    details: "Observações",
+    date: false,
+    url: true,
+  },
+};
+
+function renderSectionContent(item) {
+  const url = safeExternalUrl(item.url);
+  return `
+    <div class="list-card">
+      <h3>${escapeHtml(item.titulo)}</h3>
+      ${item.referencia ? `<p><strong>${escapeHtml(item.referencia)}</strong></p>` : ""}
+      ${item.descricao ? `<p>${escapeHtml(item.descricao)}</p>` : ""}
+      ${item.detalhes ? `<p>${escapeHtml(item.detalhes)}</p>` : ""}
+      ${item.data_referencia ? `<p>${escapeHtml(new Date(`${item.data_referencia}T12:00:00`).toLocaleDateString("pt-BR"))}</p>` : ""}
+      ${url ? `<p><a href="${url}" target="_blank" rel="noopener noreferrer">Abrir link</a></p>` : ""}
+    </div>`;
+}
+
+function renderParticipants(participantes = []) {
+  if (!participantes.length) return "";
+  const tonalidades = {
+    soprano: "Soprano",
+    contralto: "Contralto",
+    tenor: "Tenor",
+    baritono: "Barítono",
+    baixo: "Baixo",
+  };
+  return `
+    <div class="list-card">
+      <h4>Escala de participantes</h4>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Função</th><th>Nome</th><th>Voz</th></tr></thead>
+          <tbody>
+            ${participantes.map((p) => `
+              <tr>
+                <td>${escapeHtml(p.funcao)}</td>
+                <td>${escapeHtml(p.nome)}</td>
+                <td>${escapeHtml(tonalidades[p.tonalidade_vocal] || "")}</td>
+              </tr>`).join("")}
+          </tbody>
+        </table>
+      </div>
+    </div>`;
+}
 
 document.querySelectorAll("[data-auth-tab]").forEach((btn) => {
   btn.addEventListener("click", () => {
@@ -75,14 +146,7 @@ async function apiFetch(path, options = {}) {
   if (authToken) {
     headers.Authorization = `Bearer ${authToken}`;
   }
-  let response;
-  try {
-    response = await fetch(`${API_BASE}${path}`, { ...options, headers });
-  } catch {
-    throw new Error(
-      `Não foi possível conectar à API (${API_BASE}). Inicie o backend e confira a configuração CORS.`
-    );
-  }
+  const response = await fetch(`${API_BASE}${path}`, { ...options, headers });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
     throw new Error(data.detail || "Erro na requisição.");
@@ -90,43 +154,19 @@ async function apiFetch(path, options = {}) {
   return data;
 }
 
-function escapeHtml(value) {
-  return String(value ?? "")
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#039;");
-}
-
-function safeLink(value) {
-  if (typeof value !== "string") return "";
-  try {
-    const url = new URL(value);
-    return ["http:", "https:"].includes(url.protocol) ? url.href : "";
-  } catch {
-    return "";
-  }
-}
-
-function salvarSessao(token, usuario, manterConectado = false) {
+function salvarSessao(token, usuario) {
   authToken = token;
   currentUser = usuario;
-  const storage = manterConectado ? localStorage : sessionStorage;
-  const outroStorage = manterConectado ? sessionStorage : localStorage;
-  authStorage = storage;
-  limparSessaoArmazenada(outroStorage);
-  storage.setItem("ieq_token", token);
-  storage.setItem("ieq_user", JSON.stringify(usuario));
+  localStorage.setItem("ieq_token", token);
+  localStorage.setItem("ieq_user", JSON.stringify(usuario));
   atualizarInterfaceSessao();
 }
 
 function encerrarSessao() {
   authToken = "";
   currentUser = null;
-  authStorage = null;
-  limparSessaoArmazenada(localStorage);
-  limparSessaoArmazenada(sessionStorage);
+  localStorage.removeItem("ieq_token");
+  localStorage.removeItem("ieq_user");
   atualizarInterfaceSessao();
 }
 
@@ -139,14 +179,13 @@ function atualizarInterfaceSessao() {
 
   if (!logado) return;
 
-  const isPastor = currentUser.role === "pastor";
-  const isAdmin = currentUser.role === "admin";
+  const isLideranca = currentUser.role === "pastor" || currentUser.role === "admin";
   const roleShortcuts = document.getElementById("roleShortcuts");
-  roleShortcuts.classList.toggle("hidden", !(isPastor || isAdmin));
-  document.getElementById("btnPainelPastor").classList.toggle("hidden", !isPastor);
-  document.getElementById("btnPainelAdmin").classList.toggle("hidden", !isAdmin);
+  roleShortcuts.classList.toggle("hidden", !isLideranca);
+  document.getElementById("btnPainelPastor").classList.toggle("hidden", !isLideranca);
+  document.getElementById("btnPainelAdmin").classList.toggle("hidden", !isLideranca);
 
-  renderViewSafely("igreja");
+  renderView("igreja");
 }
 
 loginForm.addEventListener("submit", async (e) => {
@@ -156,15 +195,11 @@ loginForm.addEventListener("submit", async (e) => {
     const data = await apiFetch("/api/login", {
       method: "POST",
       body: JSON.stringify({
-        email: document.getElementById("loginEmail").value,
+        username: document.getElementById("loginUsername").value,
         senha: document.getElementById("loginSenha").value,
       }),
     });
-    salvarSessao(
-      data.token,
-      data.usuario,
-      document.getElementById("loginRemember").checked
-    );
+    salvarSessao(data.token, data.usuario);
   } catch (err) {
     authFeedback.textContent = err.message;
   }
@@ -179,7 +214,8 @@ cadastroForm.addEventListener("submit", async (e) => {
       method: "POST",
       body: JSON.stringify({
         nome_completo: document.getElementById("cadNome").value,
-        email: document.getElementById("cadEmail").value,
+        username: document.getElementById("cadUsername").value,
+        email: document.getElementById("cadEmail").value || null,
         senha: document.getElementById("cadSenha").value,
         is_visitante: isVisitante,
         telefone: isVisitante ? document.getElementById("cadTelefone").value : null,
@@ -194,32 +230,23 @@ cadastroForm.addEventListener("submit", async (e) => {
 });
 
 document.getElementById("btnSair").addEventListener("click", encerrarSessao);
-document.getElementById("btnPerfilTop").addEventListener("click", () => renderViewSafely("perfil"));
+document.getElementById("btnPerfilTop").addEventListener("click", () => renderView("perfil"));
 
 document.querySelectorAll("[data-view]").forEach((btn) => {
-  btn.addEventListener("click", () => renderViewSafely(btn.dataset.view));
+  btn.addEventListener("click", () => renderView(btn.dataset.view));
 });
-
-async function renderViewSafely(view) {
-  try {
-    await renderView(view);
-  } catch (err) {
-    viewContainer.innerHTML = `
-      <h2>Não foi possível carregar</h2>
-      <p class="hint">${escapeHtml(err.message || "Verifique sua conexão e tente novamente.")}</p>
-    `;
-  }
-}
 
 async function renderView(view) {
   if (view === "igreja") {
+    const conteudos = await apiFetch("/api/secoes?secao=igreja");
     viewContainer.innerHTML = `
       <h2>Igreja do Evangelho Quadrangular - Cobilândia</h2>
-      <p class="hint">Bem-vindo(a), ${escapeHtml(currentUser.nome_completo)}!</p>
+      <p class="hint">Bem-vindo(a), ${escapeHtml(currentUser.nome_completo)} (@${escapeHtml(currentUser.username)})!</p>
       <div class="list-card">
         <h3>Nossa Comunidade</h3>
         <p>Acompanhe cultos, eventos, escalas de ministérios, devocionais, discipulados e transmissões ao vivo.</p>
       </div>
+      ${conteudos.length ? conteudos.map(renderSectionContent).join("") : `<p class="hint">Nenhuma informação publicada nesta seção ainda.</p>`}
     `;
     return;
   }
@@ -229,6 +256,7 @@ async function renderView(view) {
       <h2>Meu Perfil</h2>
       <form id="perfilForm" class="stack">
         <label>Nome completo <input type="text" id="perfNome" value="${escapeHtml(currentUser.nome_completo || "")}" required /></label>
+        <label>E-mail (opcional) <input type="email" id="perfEmail" value="${escapeHtml(currentUser.email || "")}" /></label>
         <label>Telefone <input type="tel" id="perfTel" value="${escapeHtml(currentUser.telefone || "")}" /></label>
         <label>Endereço <input type="text" id="perfEnd" value="${escapeHtml(currentUser.endereco || "")}" /></label>
         <button type="submit" class="btn-primary">Salvar Alterações</button>
@@ -242,12 +270,13 @@ async function renderView(view) {
           method: "PUT",
           body: JSON.stringify({
             nome_completo: document.getElementById("perfNome").value,
+            email: document.getElementById("perfEmail").value || null,
             telefone: document.getElementById("perfTel").value,
             endereco: document.getElementById("perfEnd").value,
           }),
         });
         currentUser = atualizado;
-        authStorage.setItem("ieq_user", JSON.stringify(atualizado));
+        localStorage.setItem("ieq_user", JSON.stringify(atualizado));
         document.getElementById("perfilFeedback").textContent = "Dados atualizados com sucesso.";
       } catch (err) {
         document.getElementById("perfilFeedback").textContent = err.message;
@@ -257,8 +286,22 @@ async function renderView(view) {
   }
 
   if (view === "mural_oracoes") {
+    const recados = await apiFetch("/api/conteudos?tipo=recado");
     viewContainer.innerHTML = `
       <h2>Pedidos de Oração e Visitas</h2>
+      ${recados.length ? `
+        <div class="list-card">
+          <h3>Recados da igreja</h3>
+          ${recados.map((recado) => {
+            const url = safeExternalUrl(recado.url_midia);
+            return `
+              <div class="list-card">
+                <h4>${escapeHtml(recado.titulo)}</h4>
+                <p>${escapeHtml(recado.descricao || "")}</p>
+                ${url ? `<p><a href="${url}" target="_blank" rel="noopener noreferrer">Abrir link</a></p>` : ""}
+              </div>`;
+          }).join("")}
+        </div>` : ""}
       <form id="pedidoForm" class="stack">
         <label>
           Tipo de solicitação
@@ -294,11 +337,30 @@ async function renderView(view) {
     return;
   }
 
+  if (view === "plano_leitura" || view === "biblia" || view === "doacao") {
+    const conteudos = await apiFetch(`/api/secoes?secao=${view}`);
+    const titulos = {
+      plano_leitura: "Plano de Leitura",
+      biblia: "Bíblia",
+      doacao: "Doação",
+    };
+    viewContainer.innerHTML = `
+      <h2>${titulos[view]}</h2>
+      ${conteudos.length ? conteudos.map(renderSectionContent).join("") : `<p class="hint">Nenhum conteúdo publicado nesta seção ainda.</p>`}
+    `;
+    return;
+  }
+
   if (view === "agenda" || view === "eventos" || view === "ministerios") {
     const filtro = view === "eventos" ? "?categoria=evento" : view === "ministerios" ? "?categoria=escala" : "";
-    const itens = await apiFetch(`/api/agenda${filtro}`);
+    const requisicoes = [apiFetch(`/api/agenda${filtro}`)];
+    if (view === "ministerios") requisicoes.push(apiFetch("/api/secoes?secao=ministerios"));
+    const resultados = await Promise.all(requisicoes);
+    const itens = resultados[0];
+    const ministerios = view === "ministerios" ? resultados[1] : [];
     viewContainer.innerHTML = `
       <h2>${view === "eventos" ? "Eventos" : view === "ministerios" ? "Escalas de Ministérios" : "Agenda & Escalas"}</h2>
+      ${ministerios.length ? ministerios.map(renderSectionContent).join("") : ""}
       ${
         itens.length
           ? itens
@@ -306,8 +368,9 @@ async function renderView(view) {
                 (i) => `
           <div class="list-card">
             <h3>${escapeHtml(i.titulo)} (${escapeHtml(i.categoria)})</h3>
-            <p>${new Date(i.data_evento).toLocaleString("pt-BR")}${i.ministerio_departamento ? ` • ${escapeHtml(i.ministerio_departamento)}` : ""}</p>
+            <p>${escapeHtml(i.dia_semana)}, ${escapeHtml(new Date(i.data_evento).toLocaleString("pt-BR"))}${i.ministerio_departamento ? ` • ${escapeHtml(i.ministerio_departamento)}` : ""}</p>
             <p>${escapeHtml(i.descricao || "")}</p>
+            ${renderParticipants(i.participantes)}
           </div>`
               )
               .join("")
@@ -328,7 +391,8 @@ async function renderView(view) {
                 (d) => `
           <div class="list-card">
             <h3>Encontro #${escapeHtml(d.id)} - ${d.concluido ? "Concluído" : "Agendado"}</h3>
-            <p>${new Date(d.data_encontro).toLocaleString("pt-BR")}</p>
+            <p>Discipulador: ${escapeHtml(d.discipulador_nome)} • Discípulo: ${escapeHtml(d.discipulo_nome)}</p>
+            <p>${escapeHtml(new Date(d.data_encontro).toLocaleString("pt-BR"))}</p>
             <p>${escapeHtml(d.observacoes || "Sem observações.")}</p>
           </div>`
               )
@@ -349,7 +413,7 @@ async function renderView(view) {
               .map(
                 (p) => `
           <div class="list-card">
-            <h3>[${escapeHtml(p.tipo.toUpperCase())}] ${escapeHtml(p.nome_visitante || "Membro")}</h3>
+            <h3>[${escapeHtml(String(p.tipo).toUpperCase())}] ${escapeHtml(p.nome_visitante || "Membro")}</h3>
             <p>${escapeHtml(p.telefone_visitante || "")} ${p.endereco_visitante ? `• ${escapeHtml(p.endereco_visitante)}` : ""}</p>
             <p>${escapeHtml(p.mensagem)}</p>
           </div>`
@@ -362,27 +426,213 @@ async function renderView(view) {
   }
 
   if (view === "painel_admin") {
+    const [conteudosAtuais, agendaAtual, secoesAtuais, usuarios, discipuladosAtuais] = await Promise.all([
+      apiFetch("/api/conteudos"),
+      apiFetch("/api/agenda"),
+      apiFetch("/api/secoes"),
+      apiFetch("/api/usuarios"),
+      apiFetch("/api/discipulados"),
+    ]);
+    const opcoesUsuarios = usuarios
+      .map((u) => `<option value="${escapeHtml(u.id)}">${escapeHtml(u.nome_completo)} (@${escapeHtml(u.username)})</option>`)
+      .join("");
+
     viewContainer.innerHTML = `
-      <h2>Painel Admin - Publicar Conteúdo</h2>
-      <form id="adminConteudoForm" class="stack">
-        <label>
-          Categoria
-          <select id="admTipo">
-            <option value="evento_ao_vivo">Evento ao Vivo</option>
-            <option value="audio_video">Conteúdo (Áudio/Vídeo)</option>
-            <option value="devocional">Devocional</option>
-            <option value="noticia">Notícia</option>
-            <option value="publicacao">Publicação</option>
-            <option value="recado">Recado no Mural</option>
-          </select>
-        </label>
-        <label>Título <input type="text" id="admTitulo" required /></label>
-        <label>Descrição <textarea id="admDesc" rows="3"></textarea></label>
-        <label>Link de Mídia / Transmissão (opcional) <input type="url" id="admUrl" placeholder="https://..." /></label>
-        <button type="submit" class="btn-primary">Publicar</button>
-      </form>
+      <h2>Painel de Gerenciamento</h2>
+
+      <div class="list-card">
+        <h3>Publicar Conteúdo, Mídia e Notícias</h3>
+        <form id="adminConteudoForm" class="stack">
+          <label>
+            Categoria
+            <select id="admTipo">
+              <option value="evento_ao_vivo">Evento ao Vivo</option>
+              <option value="audio_video">Conteúdo (Áudio/Vídeo)</option>
+              <option value="devocional">Devocional</option>
+              <option value="noticia">Notícia</option>
+              <option value="publicacao">Publicação</option>
+              <option value="recado">Recado no Mural</option>
+            </select>
+          </label>
+          <label>Título <input type="text" id="admTitulo" required /></label>
+          <label>Descrição <textarea id="admDesc" rows="3"></textarea></label>
+          <label>Link de Mídia / Transmissão (opcional) <input type="url" id="admUrl" placeholder="https://..." /></label>
+          <button type="submit" class="btn-primary">Publicar Conteúdo</button>
+        </form>
+      </div>
+
+      <div class="list-card">
+        <h3>Informações das seções</h3>
+        <form id="adminSecaoForm" class="stack">
+          <label>
+            Seção
+            <select id="secaoTipo">
+              <option value="igreja">Igreja</option>
+              <option value="plano_leitura">Plano de leitura</option>
+              <option value="ministerios">Ministérios</option>
+              <option value="biblia">Bíblia</option>
+              <option value="doacao">Doação</option>
+            </select>
+          </label>
+          <label><span id="secaoTituloLabel">Título</span><input type="text" id="secaoTitulo" maxlength="160" required /></label>
+          <label><span id="secaoDescricaoLabel">Descrição</span><textarea id="secaoDescricao" rows="3" maxlength="5000"></textarea></label>
+          <label><span id="secaoReferenciaLabel">Referência</span><input type="text" id="secaoReferencia" maxlength="300" /></label>
+          <label><span id="secaoDetalhesLabel">Detalhes</span><textarea id="secaoDetalhes" rows="2" maxlength="3000"></textarea></label>
+          <label id="secaoDataLabel">Data de referência <input type="date" id="secaoData" /></label>
+          <label id="secaoUrlLabel">Link externo (opcional) <input type="url" id="secaoUrl" placeholder="https://..." /></label>
+          <button type="submit" class="btn-primary">Publicar nesta seção</button>
+        </form>
+      </div>
+
+      <div class="list-card">
+        <h3>Agenda, Eventos e Escalas</h3>
+        <form id="adminAgendaForm" class="stack">
+          <label>
+            Tipo
+            <select id="agCategoria">
+              <option value="culto">Culto</option>
+              <option value="evento">Evento</option>
+              <option value="escala">Escala de Ministério</option>
+            </select>
+          </label>
+          <label>Título <input type="text" id="agTitulo" required placeholder="Ex: Culto da Família / Escala Louvor" /></label>
+          <label>Ministério / Departamento (opcional) <input type="text" id="agMin" placeholder="Ex: Louvor, Recepção, Infantil" /></label>
+          <label>Data e Hora <input type="datetime-local" id="agData" required /></label>
+          <p id="agDiaSemana" class="hint"></p>
+          <label>Descrição <textarea id="agDesc" rows="2"></textarea></label>
+          <div class="stack">
+            <strong>Participantes da escala</strong>
+            <div id="agParticipantes" class="stack"></div>
+            <button type="button" id="agAddParticipante" class="icon-btn">Adicionar participante</button>
+          </div>
+          <button type="submit" class="btn-primary">Adicionar na Agenda</button>
+        </form>
+      </div>
+
+      <div class="list-card">
+        <h3>Agendar discipulado</h3>
+        <form id="adminDiscipuladoForm" class="stack">
+          <label>Discipulador <select id="discDiscipulador" required><option value="" selected disabled>Selecione</option>${opcoesUsuarios}</select></label>
+          <label>Discípulo <select id="discDiscipulo" required><option value="" selected disabled>Selecione</option>${opcoesUsuarios}</select></label>
+          <label>Data e hora <input type="datetime-local" id="discData" required /></label>
+          <label>Observações <textarea id="discObservacoes" rows="2"></textarea></label>
+          <label class="checkbox-row"><input type="checkbox" id="discConcluido" /><span>Encontro já concluído</span></label>
+          <button type="submit" class="btn-primary">Agendar discipulado</button>
+        </form>
+      </div>
+
       <p id="admFeedback" class="feedback"></p>
+
+      <div class="list-card">
+        <h3>Conteúdos das seções (${secoesAtuais.length})</h3>
+        ${
+          secoesAtuais.length
+            ? secoesAtuais.map((c) => `
+                <div class="list-card">
+                  <strong>[${escapeHtml(sectionFormConfig[c.secao]?.title || c.secao)}] ${escapeHtml(c.titulo)}</strong>
+                  <p>${escapeHtml(c.referencia || "")}</p>
+                  <p>${escapeHtml(c.descricao || "")}</p>
+                  <button class="icon-btn" data-del-secao="${escapeHtml(c.id)}">Excluir</button>
+                </div>`).join("")
+            : `<p class="hint">Nenhum conteúdo cadastrado nessas seções.</p>`
+        }
+      </div>
+
+      <div class="list-card">
+        <h3>Conteúdos Publicados (${conteudosAtuais.length})</h3>
+        ${
+          conteudosAtuais.length
+            ? conteudosAtuais
+                .map(
+                  (c) => `
+                <div class="list-card">
+                    <strong>[${escapeHtml(c.tipo)}] ${escapeHtml(c.titulo)}</strong>
+                    <p>${escapeHtml(c.descricao || "")}</p>
+                    <button class="icon-btn" data-del-conteudo="${escapeHtml(c.id)}">Excluir</button>
+                </div>`
+                )
+                .join("")
+            : `<p class="hint">Nenhum conteúdo publicado.</p>`
+        }
+      </div>
+
+      <div class="list-card">
+        <h3>Itens na Agenda (${agendaAtual.length})</h3>
+        ${
+          agendaAtual.length
+            ? agendaAtual
+                .map(
+                  (a) => `
+                <div class="list-card">
+                    <strong>[${escapeHtml(a.categoria)}] ${escapeHtml(a.titulo)}</strong>
+                    <p>${escapeHtml(a.dia_semana)}, ${escapeHtml(new Date(a.data_evento).toLocaleString("pt-BR"))}</p>
+                    ${renderParticipants(a.participantes)}
+                    <button class="icon-btn" data-del-agenda="${escapeHtml(a.id)}">Excluir</button>
+                </div>`
+                )
+                .join("")
+            : `<p class="hint">Nenhum item na agenda.</p>`
+        }
+      </div>
+
+      <div class="list-card">
+        <h3>Discipulados agendados (${discipuladosAtuais.length})</h3>
+        ${
+            discipuladosAtuais.length
+              ? discipuladosAtuais.map((d) => `
+                  <div class="list-card">
+                    <strong>${escapeHtml(d.discipulador_nome)} → ${escapeHtml(d.discipulo_nome)}</strong>
+                    <p>${escapeHtml(new Date(d.data_encontro).toLocaleString("pt-BR"))} • ${d.concluido ? "Concluído" : "Agendado"}</p>
+                    <p>${escapeHtml(d.observacoes || "")}</p>
+                  </div>`).join("")
+              : `<p class="hint">Nenhum discipulado cadastrado.</p>`
+        }
+      </div>
     `;
+
+    const secaoTipo = document.getElementById("secaoTipo");
+    const atualizarCamposSecao = () => {
+      const config = sectionFormConfig[secaoTipo.value];
+      document.getElementById("secaoTituloLabel").textContent = config.title;
+      document.getElementById("secaoDescricaoLabel").textContent = config.description;
+      document.getElementById("secaoReferenciaLabel").textContent = config.reference;
+      document.getElementById("secaoDetalhesLabel").textContent = config.details;
+      document.getElementById("secaoDataLabel").classList.toggle("hidden", !config.date);
+      document.getElementById("secaoUrlLabel").classList.toggle("hidden", !config.url);
+    };
+    secaoTipo.addEventListener("change", atualizarCamposSecao);
+    atualizarCamposSecao();
+
+    const participantesContainer = document.getElementById("agParticipantes");
+    document.getElementById("agAddParticipante").addEventListener("click", () => {
+      const linha = document.createElement("div");
+      linha.className = "list-card agenda-participante";
+      linha.innerHTML = `
+        <label>Função / instrumento <input class="agFuncao" type="text" maxlength="80" required placeholder="Ex.: Baterista, Baixista, Vocal" /></label>
+        <label>Nome <input class="agNome" type="text" maxlength="120" required /></label>
+        <label>Tonalidade vocal
+            <select class="agVocal">
+              <option value="">Não se aplica</option>
+              <option value="soprano">Soprano</option>
+              <option value="contralto">Contralto</option>
+              <option value="tenor">Tenor</option>
+              <option value="baritono">Barítono</option>
+              <option value="baixo">Baixo</option>
+            </select>
+        </label>
+        <button type="button" class="icon-btn agRemoverParticipante">Remover</button>`;
+      linha.querySelector(".agRemoverParticipante").addEventListener("click", () => linha.remove());
+      participantesContainer.appendChild(linha);
+    });
+
+    const atualizarDiaSemana = () => {
+      const valor = document.getElementById("agData").value;
+      document.getElementById("agDiaSemana").textContent = valor
+        ? new Date(valor).toLocaleDateString("pt-BR", { weekday: "long" })
+        : "";
+    };
+    document.getElementById("agData").addEventListener("input", atualizarDiaSemana);
+
     document.getElementById("adminConteudoForm").addEventListener("submit", async (e) => {
       e.preventDefault();
       try {
@@ -395,25 +645,100 @@ async function renderView(view) {
             url_midia: document.getElementById("admUrl").value || null,
           }),
         });
-        document.getElementById("adminConteudoForm").reset();
-        document.getElementById("admFeedback").textContent = "Conteúdo publicado com sucesso.";
+        renderView("painel_admin");
       } catch (err) {
         document.getElementById("admFeedback").textContent = err.message;
       }
     });
-    return;
-  }
 
-  const secoesLocais = {
-    plano_leitura: "Plano de Leitura",
-    biblia: "Bíblia",
-    doacao: "Doação",
-  };
-  if (secoesLocais[view]) {
-    viewContainer.innerHTML = `
-      <h2>${escapeHtml(secoesLocais[view])}</h2>
-      <p class="hint">Esta seção ainda não possui integração configurada.</p>
-    `;
+    document.getElementById("adminSecaoForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        await apiFetch("/api/secoes", {
+          method: "POST",
+          body: JSON.stringify({
+            secao: secaoTipo.value,
+            titulo: document.getElementById("secaoTitulo").value,
+            descricao: document.getElementById("secaoDescricao").value || null,
+            referencia: document.getElementById("secaoReferencia").value || null,
+            detalhes: document.getElementById("secaoDetalhes").value || null,
+            data_referencia: document.getElementById("secaoData").value || null,
+            url: document.getElementById("secaoUrl").value || null,
+          }),
+        });
+        renderView("painel_admin");
+      } catch (err) {
+        document.getElementById("admFeedback").textContent = err.message;
+      }
+    });
+
+    document.getElementById("adminAgendaForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        const participantes = Array.from(
+          participantesContainer.querySelectorAll(".agenda-participante")
+        ).map((linha) => ({
+          funcao: linha.querySelector(".agFuncao").value,
+          nome: linha.querySelector(".agNome").value,
+          tonalidade_vocal: linha.querySelector(".agVocal").value || null,
+        }));
+        await apiFetch("/api/agenda", {
+          method: "POST",
+          body: JSON.stringify({
+            categoria: document.getElementById("agCategoria").value,
+            titulo: document.getElementById("agTitulo").value,
+            ministerio_departamento: document.getElementById("agMin").value || null,
+            data_evento: document.getElementById("agData").value,
+            descricao: document.getElementById("agDesc").value || null,
+            participantes,
+          }),
+        });
+        renderView("painel_admin");
+      } catch (err) {
+        document.getElementById("admFeedback").textContent = err.message;
+      }
+    });
+
+    document.getElementById("adminDiscipuladoForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        await apiFetch("/api/discipulados", {
+          method: "POST",
+          body: JSON.stringify({
+            discipulador_id: Number(document.getElementById("discDiscipulador").value),
+            discipulo_id: Number(document.getElementById("discDiscipulo").value),
+            data_encontro: document.getElementById("discData").value,
+            observacoes: document.getElementById("discObservacoes").value || null,
+            concluido: document.getElementById("discConcluido").checked,
+          }),
+        });
+        renderView("painel_admin");
+      } catch (err) {
+        document.getElementById("admFeedback").textContent = err.message;
+      }
+    });
+
+    document.querySelectorAll("[data-del-secao]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        await apiFetch(`/api/secoes/${btn.dataset.delSecao}`, { method: "DELETE" });
+        renderView("painel_admin");
+      });
+    });
+
+    document.querySelectorAll("[data-del-conteudo]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        await apiFetch(`/api/conteudos/${btn.dataset.delConteudo}`, { method: "DELETE" });
+        renderView("painel_admin");
+      });
+    });
+
+    document.querySelectorAll("[data-del-agenda]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        await apiFetch(`/api/agenda/${btn.dataset.delAgenda}`, { method: "DELETE" });
+        renderView("painel_admin");
+      });
+    });
+
     return;
   }
 
@@ -426,18 +751,22 @@ async function renderView(view) {
   };
   const tipoQuery = mapaTipos[view] ? `?tipo=${mapaTipos[view]}` : "";
   const conteudos = await apiFetch(`/api/conteudos${tipoQuery}`);
+  const tituloView = escapeHtml(view.replaceAll("_", " ").toUpperCase());
   viewContainer.innerHTML = `
-    <h2>${view.replaceAll("_", " ").toUpperCase()}</h2>
+    <h2>${tituloView}</h2>
     ${
       conteudos.length
         ? conteudos
             .map(
-              (c) => `
+              (c) => {
+                const urlMidia = safeExternalUrl(c.url_midia);
+                return `
         <div class="list-card">
           <h3>${escapeHtml(c.titulo)}</h3>
           <p>${escapeHtml(c.descricao || "")}</p>
-          ${safeLink(c.url_midia) ? `<p><a href="${safeLink(c.url_midia)}" target="_blank" rel="noopener noreferrer">Acessar mídia / transmissão</a></p>` : ""}
-        </div>`
+          ${urlMidia ? `<p><a href="${urlMidia}" target="_blank" rel="noopener noreferrer">Acessar mídia / transmissão</a></p>` : ""}
+        </div>`;
+              }
             )
             .join("")
         : `<p class="hint">Nenhum conteúdo publicado nesta seção ainda.</p>`

@@ -1,129 +1,97 @@
-App — Igreja do Evangelho Quadrangular de Cobilândia (IEQ Cobilândia)
+# IEQ Cobilândia
 
-Aplicação web mobile-first desenvolvida para a Igreja do Evangelho Quadrangular de Cobilândia, reunindo comunicação, agenda, escalas de ministérios, discipulado, conteúdos de áudio/vídeo, transmissões ao vivo e acolhimento de visitantes.
+Aplicação web mobile-first para a Igreja do Evangelho Quadrangular de Cobilândia. Reúne informações da igreja, conteúdos, agenda e escalas, discipulado, pedidos de oração e solicitações de visita.
 
-Tecnologias Utilizadas
+## Funcionalidades
 
-Banco de Dados: SQLite (sqlite3 nativo do Python, armazenado em backend/ieq.db)
+- Cadastro, login e atualização de perfil de membros e visitantes.
+- Conteúdos da igreja, plano de leitura, ministérios, Bíblia e doações.
+- Eventos, agenda e escalas de ministérios.
+- Pedidos de oração, visitas pastorais e discipulado.
+- Painéis separados para publicação de conteúdo e acompanhamento pastoral.
 
-Back-end: Python + FastAPI (PyJWT, bcrypt, pydantic)
+## Tecnologias
 
-Front-end: HTML5, CSS3 e JavaScript puro (Vanilla JS)
+- Back-end: Python, FastAPI e SQLite.
+- Front-end: HTML, CSS e JavaScript.
 
-Funcionalidades Principais
+## Estrutura
 
-Autenticação e Cadastro com Fluxo de Visitante:
+```text
+backend/
+  app.py
+  requirements.txt
+  schema.sql
+  test_security.py
+frontend/
+  index.html
+  logo-app.jpg
+  css/styles.css
+  js/app.js
+.env.example
+.gitignore
+README.md
+```
 
-Cadastro padrão para membros.
+O banco de dados é criado localmente na primeira inicialização. Nenhum banco com dados de usuários acompanha este repositório.
 
-Opção "Sou visitante na igreja": ao marcar, exibe um miniformulário condicional com Nome completo, Telefone, Endereço e Pedido de oração (opcional). Caso não seja visitante, o formulário não é exibido.
+## Executar localmente
 
-Meu Perfil: Visualização e atualização dos dados cadastrais na igreja.
+Requer Python 3.10 ou superior.
 
-Grade de Acesso Rápido:
+1. Na raiz do projeto, crie e ative um ambiente virtual:
 
-Igreja, Plano de Leitura, Ministérios, Bíblia, Eventos, Doação, Evento ao Vivo, Mensagens, Devocionais, Mural de Orações, Notícias, Publicações, Agenda & Escalas, Discipulado e Meu Perfil.
+   ```powershell
+   python -m venv .venv
+   .\.venv\Scripts\Activate.ps1
+   ```
 
-Atalhos externos para Instagram, Facebook, Grupo Telegram e Spotify.
+   No Linux/macOS, ative com `source .venv/bin/activate`.
 
-Agenda & Escalas: Calendário de cultos, eventos e escalas em ministérios/departamentos.
+2. Instale as dependências:
 
-Discipulado: Visualização de encontros agendados e concluídos.
+   ```text
+   pip install -r backend/requirements.txt
+   ```
 
-Mural de Orações e Visitas: Envio de pedidos de oração e solicitações de visita pastoral.
+3. Crie seu arquivo local de configuração (opcional para desenvolvimento):
 
-Níveis de Acesso (Permissões)
+   ```powershell
+   Copy-Item .env.example .env
+   ```
 
-O sistema utiliza três papéis (role) na tabela usuarios:
+   Sem uma chave definida, em desenvolvimento a API gera uma chave JWT local em `backend/.jwt_secret`. As contas pastorais ficam desativadas até que senhas próprias sejam configuradas. Para habilitá-las, defina `JWT_SECRET` (64 bytes aleatórios ou mais) e duas senhas diferentes de 16 a 72 bytes em `.env`. Nunca publique esse arquivo.
 
-usuario (Padrão — Membro / Visitante): Acesso às telas informativas, agenda/escalas, conteúdos, envio de pedidos de oração/visitas, discipulado e edição do próprio perfil.
+   Para uma conta administrativa de teste local, defina `TEST_ADMIN_USERNAME` e `TEST_ADMIN_PASSWORD` (16 a 72 bytes). Essa conta só pode ser criada em desenvolvimento.
 
-pastor (Pastor / Pastora): Acesso especial à Área Pastoral para visualizar os pedidos de oração, solicitações de visita e acompanhamentos de discipulado.
+4. Inicie o back-end na raiz do projeto:
 
-admin (Publicador): Acesso ao Painel Admin para publicar conteúdos, eventos, escalas, devocionais, notícias, recados e links de Evento ao Vivo.
+   ```text
+   uvicorn backend.app:app --reload
+   ```
 
-Nota: Líderes de ministérios utilizam o perfil padrão (usuario), sem painel administrativo próprio.
+   A API fica em `http://127.0.0.1:8000`; a documentação interativa, em `http://127.0.0.1:8000/docs`.
 
-Estrutura de Pastas
+5. Em outro terminal, sirva o front-end:
 
-quadrangular-cobilandia-app/
-├── backend/
-│   ├── app.py                        # API REST em FastAPI, autenticação JWT e regras de acesso
-│   ├── requirements.txt              # Dependências Python
-│   ├── schema.sql                    # Script SQLite executado automaticamente ao iniciar a API
-│   └── ieq.db                         # Banco SQLite gerado automaticamente (ignorar no Git)
-├── frontend/
-│   ├── index.html                    # Estrutura das telas e grade mobile-first
-│   ├── css/
-│   │   └── styles.css                # Estilização responsiva
-│   └── js/
-│       └── app.js                    # Lógica de navegação, sessão e chamadas à API
-├── .gitignore
-└── README.md
+   ```powershell
+   Set-Location frontend
+   python -m http.server 5500
+   ```
 
+   Acesse `http://127.0.0.1:5500`.
 
-Como Executar Localmente
+## Testes
 
-1. Back-end e Banco de Dados (Python / FastAPI + SQLite)
+Na raiz do projeto, com as dependências instaladas:
 
-Não é necessário instalar servidor de banco de dados separado: o arquivo SQLite (backend/quadrangular_cobilandia.db) e todas as tabelas de backend/schema.sql são criados automaticamente na primeira execução da API.
+```text
+python -m unittest backend.test_security
+```
 
-Na raiz do projeto, crie e ative um ambiente virtual:
+## Publicação e segurança
 
-python -m venv .venv
-# Windows:
-.venv\Scripts\activate
-# Linux / macOS:
-source .venv/bin/activate
-
-
-Instale as dependências:
-
-pip install -r backend/requirements.txt
-
-
-(Opcional) Crie um arquivo .env na raiz do projeto caso queira personalizar o caminho do banco ou a chave JWT:
-
-DATABASE_PATH=backend/ieq.db
-JWT_SECRET=sua-chave-secreta-segura
-
-
-Inicie o servidor:
-
-uvicorn backend.app:app --reload
-
-
-A API estará disponível em http://127.0.0.1:8000 (documentação interativa em http://127.0.0.1:8000/docs).
-
-2. Front-end (HTML / CSS / JS)
-
-Sirva a pasta frontend/ usando o Live Server (VS Code) ou o servidor embutido do Python:
-
-cd frontend
-python -m http.server 5500
-
-
-Acesse http://127.0.0.1:5500 no navegador.
-
-Dica para testar no celular na mesma rede Wi-Fi: altere API_BASE em frontend/js/app.js de http://127.0.0.1:8000 para o IP local da máquina (ex.: http://192.168.1.10:8000).
-
-Configurando Contas de Pastor, Pastora e Admin
-
-Por segurança, todo novo cadastro pelo app recebe role = 'usuario'. Para conceder acesso especial após o cadastro, execute via terminal (ou pela extensão SQLite Viewer no VS Code):
-
-sqlite3 backend/quadrangular_cobilandia.db "UPDATE usuarios SET role = 'pastor' WHERE email IN ('pastor@ieqcobilandia.com', 'pastora@ieqcobilandia.com');"
-
-sqlite3 backend/quadrangular_cobilandia.db "UPDATE usuarios SET role = 'admin' WHERE email = 'admin@ieqcobilandia.com';"
-
-
-(Após rodar o comando, o usuário deve sair e entrar novamente no app para atualizar o token de acesso.)
-
-Guia Rápido de Manutenção para a Equipe
-
-Alterar visual, cores ou layout: editar frontend/index.html e frontend/css/styles.css.
-
-Alterar comportamento de telas ou links de redes sociais: editar frontend/js/app.js.
-
-Adicionar novas rotas ou regras de negócio: editar backend/app.py e, se houver alteração de colunas/tabelas, registrar também em backend/schema.sql.
-
-Controle de versão (Git): adicione *.db e .venv/ ao .gitignore para não subir bancos de teste locais ao repositório e trabalhem em branches por tarefa (feature/... ou fix/...).
+- Não publique `.env`, `backend/.jwt_secret`, bancos SQLite (`*.db`) ou ambientes virtuais. Eles podem conter credenciais, dados pessoais ou dados locais de teste.
+- `.env.example` contém apenas nomes de configurações e valores vazios; preencha segredos somente no `.env` local ou em um gerenciador de segredos.
+- Para produção, configure `APP_ENV=production`, `JWT_SECRET` e as duas senhas pastorais fortes como variáveis de ambiente. Use HTTPS e restrinja CORS aos domínios autorizados.
+- Publicar o código no GitHub não configura nem protege automaticamente uma implantação pública da aplicação.

@@ -4,21 +4,15 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>IEQ Cobilândia</title>
-  <link rel="stylesheet" href="css/styles.css" />
+  <link rel="stylesheet" href="css/styles.css?v=20261215-5" />
 </head>
 <body>
   <div class="app-shell">
     <header class="topbar">
-      <div class="church-brand">
-        <div class="church-logo-frame">
-          <img
-            class="church-logo"
-            src="logo-app.jpg"
-            alt="Logo da Igreja do Evangelho Quadrangular"
-          />
-        </div>
-        <h1>Igreja do Evangelho Quadrangular</h1>
-        <p class="church-location">Cobilândia</p>
+      <div class="brand">
+        <img class="brand-logo" src="logo-app.jpg" alt="Logo da Igreja do Evangelho Quadrangular" />
+        <h1 class="brand-name">IEQ Cobilândia</h1>
+        <p class="brand-subtitle">Igreja do Evangelho Quadrangular</p>
       </div>
       <div class="topbar-actions">
         <button id="btnPerfilTop" class="icon-btn hidden" title="Meu Perfil">👤</button>
@@ -34,16 +28,12 @@
 
       <form id="loginForm" class="stack">
         <label>
-          E-mail
-          <input type="email" id="loginEmail" required placeholder="seuemail@exemplo.com" />
+          Nome de usuário
+          <input type="text" id="loginUsername" required placeholder="ex: seu.usuario" />
         </label>
         <label>
           Senha
           <input type="password" id="loginSenha" required placeholder="••••••••" />
-        </label>
-        <label class="checkbox-row">
-          <input type="checkbox" id="loginRemember" />
-          <span>Manter conectado neste dispositivo</span>
         </label>
         <button type="submit" class="btn-primary">Entrar no App</button>
       </form>
@@ -54,8 +44,12 @@
           <input type="text" id="cadNome" required placeholder="Digite seu nome completo" />
         </label>
         <label>
-          E-mail
-          <input type="email" id="cadEmail" required placeholder="seuemail@exemplo.com" />
+          Nome de usuário
+          <input type="text" id="cadUsername" required placeholder="ex: joao.silva" />
+        </label>
+        <label>
+          E-mail (opcional)
+          <input type="email" id="cadEmail" placeholder="seuemail@exemplo.com" />
         </label>
         <label>
           Senha
@@ -109,21 +103,21 @@
       </nav>
 
       <section class="social-bar">
-        <a href="https://www.instagram.com/ieqcobilandia?knvt=MTk5cmd6cjhjbWVwMw==" target="_blank" rel="noopener noreferrer">Instagram</a>
+        <a href="#" target="_blank" rel="noopener">Instagram</a>
         <a href="#" target="_blank" rel="noopener">Facebook</a>
         <a href="#" target="_blank" rel="noopener">Telegram</a>
-        <a href="https://open.spotify.com/intl-pt/artist/1filWVjaC0mpRUFEt3TIzX?si=a2tSzTepQuK12pKFV6td2g" target="_blank" rel="noopener noreferrer">Spotify</a>
+        <a href="#" target="_blank" rel="noopener">Spotify</a>
       </section>
 
       <div id="roleShortcuts" class="role-bar hidden">
         <button id="btnPainelPastor" class="btn-role hidden" data-view="painel_pastor">Área Pastoral</button>
-        <button id="btnPainelAdmin" class="btn-role hidden" data-view="painel_admin">Publicar Conteúdo (Admin)</button>
+        <button id="btnPainelAdmin" class="btn-role hidden" data-view="painel_admin">Publicar Conteúdo</button>
       </div>
 
       <section id="viewContainer" class="card view-panel"></section>
     </main>
   </div>
 
-  <script src="js/app.js"></script>
+  <script src="js/app.js?v=20261215-5"></script>
 </body>
 </html>
