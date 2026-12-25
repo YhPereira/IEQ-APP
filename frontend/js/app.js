@@ -1,4 +1,4 @@
-const API_BASE = "http://127.0.0.1:8000";
+const API_BASE = (window.IEQ_API_BASE || "http://127.0.0.1:8000").replace(/\/+$/, "");
 
 let authToken = localStorage.getItem("ieq_token") || "";
 let currentUser = JSON.parse(localStorage.getItem("ieq_user") || "null");

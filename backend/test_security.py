@@ -11,6 +11,56 @@ from fastapi import HTTPException
 from backend import app as api
 
 
+class PostgresCompatibilityTests(unittest.TestCase):
+    def test_translates_sqlite_placeholders_for_postgres(self):
+        class FakeConnection:
+            def __init__(self):
+                self.query = None
+                self.parameters = None
+
+            def execute(self, query, parameters):
+                self.query = query
+                self.parameters = parameters
+                return None
+
+        connection = FakeConnection()
+        wrapped = api.PostgresConnection(connection)
+        wrapped.execute("SELECT id FROM usuarios WHERE username = ?", ("ana",))
+
+        self.assertEqual(
+            connection.query,
+            "SELECT id FROM usuarios WHERE username = %s",
+        )
+        self.assertEqual(connection.parameters, ("ana",))
+
+    def test_postgres_insert_returns_generated_id(self):
+        class FakeCursor:
+            def fetchone(self):
+                return {"id": 23}
+
+        class FakeConnection:
+            def __init__(self):
+                self.query = None
+
+            def execute(self, query, parameters):
+                self.query = query
+                return FakeCursor()
+
+        connection = FakeConnection()
+        with patch.object(api, "DATABASE_URL", "postgresql://test"):
+            row_id = api.insert_and_get_id(
+                api.PostgresConnection(connection),
+                "INSERT INTO usuarios (username) VALUES (?)",
+                ("ana",),
+            )
+
+        self.assertEqual(row_id, 23)
+        self.assertEqual(
+            connection.query,
+            "INSERT INTO usuarios (username) VALUES (%s) RETURNING id",
+        )
+
+
 class SecurityConfigurationTests(unittest.TestCase):
     def test_requires_a_strong_jwt_secret(self):
         with (

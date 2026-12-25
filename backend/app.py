@@ -6,7 +6,7 @@ import sqlite3
 from contextlib import asynccontextmanager, contextmanager
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
-from typing import AsyncGenerator, Generator, Literal, Optional
+from typing import Any, AsyncGenerator, Generator, Literal, Mapping, Optional
 from urllib.parse import urlsplit
 
 import bcrypt
@@ -21,6 +21,14 @@ load_dotenv()
 
 BASE_DIR = Path(__file__).resolve().parent
 SQLITE_PATH = os.getenv("SQLITE_PATH", str(BASE_DIR / "quadrangular_cobilandia.db"))
+DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
+if DATABASE_URL.startswith("postgres://"):
+    DATABASE_URL = "postgresql://" + DATABASE_URL[len("postgres://") :]
+CORS_ORIGINS = [
+    origin.strip().rstrip("/")
+    for origin in os.getenv("CORS_ORIGINS", "*").split(",")
+    if origin.strip()
+]
 JWT_SECRET = os.getenv("JWT_SECRET", "")
 JWT_SECRET_FILE = BASE_DIR / ".jwt_secret"
 JWT_ALGORITHM = "HS256"
@@ -41,8 +49,30 @@ TEST_ADMIN_PASSWORD = os.getenv("TEST_ADMIN_PASSWORD", "")
 security = HTTPBearer()
 
 
+class PostgresConnection:
+    def __init__(self, connection: Any):
+        self.connection = connection
+
+    def execute(self, query: str, parameters: tuple = ()):
+        return self.connection.execute(query.replace("?", "%s"), parameters)
+
+    def executemany(self, query: str, parameters: list[tuple]):
+        return self.connection.executemany(query.replace("?", "%s"), parameters)
+
+    def commit(self) -> None:
+        self.connection.commit()
+
+
 @contextmanager
-def get_conn() -> Generator[sqlite3.Connection, None, None]:
+def get_conn() -> Generator[Any, None, None]:
+    if DATABASE_URL:
+        import psycopg
+        from psycopg.rows import dict_row
+
+        with psycopg.connect(DATABASE_URL, row_factory=dict_row) as conn:
+            yield PostgresConnection(conn)
+        return
+
     conn = sqlite3.connect(SQLITE_PATH)
     try:
         conn.row_factory = sqlite3.Row
@@ -54,11 +84,25 @@ def get_conn() -> Generator[sqlite3.Connection, None, None]:
 
 
 def init_db():
-    schema_file = BASE_DIR / "schema.sql"
+    schema_file = BASE_DIR / (
+        "schema_postgres.sql" if DATABASE_URL else "schema.sql"
+    )
     if schema_file.exists():
         with get_conn() as conn:
-            conn.executescript(schema_file.read_text(encoding="utf-8"))
+            for statement in schema_file.read_text(encoding="utf-8").split(";"):
+                if statement.strip():
+                    conn.execute(statement)
             conn.commit()
+
+
+def insert_and_get_id(conn: Any, query: str, parameters: tuple) -> int:
+    if DATABASE_URL:
+        row = conn.execute(
+            f"{query.rstrip().rstrip(';')} RETURNING id",
+            parameters,
+        ).fetchone()
+        return row["id"]
+    return conn.execute(query, parameters).lastrowid
 
 
 def gerar_hash_senha(senha: str) -> str:
@@ -234,6 +278,25 @@ def validar_configuracao_admin_teste() -> bool:
     return True
 
 
+def validar_configuracao_producao() -> None:
+    ambiente = os.getenv("APP_ENV", "development").strip().lower()
+    if ambiente not in ("prod", "production"):
+        return
+
+    if not DATABASE_URL:
+        raise RuntimeError("Configure DATABASE_URL com o PostgreSQL de produção.")
+    if not CORS_ORIGINS or "*" in CORS_ORIGINS:
+        raise RuntimeError(
+            "Configure CORS_ORIGINS com o domínio publicado do frontend."
+        )
+    for origin in CORS_ORIGINS:
+        parsed = urlsplit(origin)
+        if parsed.scheme != "https" or not parsed.netloc or parsed.path:
+            raise RuntimeError(
+                "CORS_ORIGINS deve conter apenas origens HTTPS, sem caminhos."
+            )
+
+
 def criar_admin_teste() -> None:
     username = normalizar_username(TEST_ADMIN_USERNAME)
     with get_conn() as conn:
@@ -271,6 +334,7 @@ def criar_admin_teste() -> None:
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncGenerator[None, None]:
     configurar_chave_jwt()
+    validar_configuracao_producao()
     tem_senha_pastor = bool(PASTOR_SENHA.strip())
     tem_senha_pastora = bool(PASTORA_SENHA.strip())
     ambiente = os.getenv("APP_ENV", "development").strip().lower()
@@ -304,7 +368,7 @@ def criar_token(usuario: dict) -> str:
     return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
 
 
-def serializar_usuario(row: sqlite3.Row) -> dict:
+def serializar_usuario(row: Mapping[str, Any]) -> dict:
     return {
         "id": row["id"],
         "nome_completo": row["nome_completo"],
@@ -444,7 +508,7 @@ app = FastAPI(
 )
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=CORS_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -455,7 +519,7 @@ app.add_middleware(
 def healthcheck():
     return {
         "status": "ok",
-        "banco": "sqlite",
+        "banco": "postgresql" if DATABASE_URL else "sqlite",
         "igreja": "Evangelho Quadrangular de Cobilândia",
     }
 
@@ -488,7 +552,8 @@ def cadastrar_usuario(payload: CadastroRequest):
         if existe:
             raise HTTPException(status_code=409, detail="Nome de usuário já está em uso.")
 
-        cur = conn.execute(
+        usuario_id = insert_and_get_id(
+            conn,
             """
             INSERT INTO usuarios (
                 nome_completo, username, email, senha_hash, telefone, endereco, is_visitante, role
@@ -505,7 +570,6 @@ def cadastrar_usuario(payload: CadastroRequest):
                 1 if payload.is_visitante else 0,
             ),
         )
-        usuario_id = cur.lastrowid
 
         if payload.is_visitante and payload.pedido_oracao and payload.pedido_oracao.strip():
             conn.execute(
@@ -606,7 +670,8 @@ def criar_pedido(
         raise HTTPException(status_code=400, detail="A mensagem é obrigatória.")
 
     with get_conn() as conn:
-        cur = conn.execute(
+        pedido_id = insert_and_get_id(
+            conn,
             """
             INSERT INTO pedidos_oracao_visitas (
                 usuario_id, tipo, nome_visitante, telefone_visitante, endereco_visitante, mensagem
@@ -624,7 +689,7 @@ def criar_pedido(
         )
         pedido = conn.execute(
             "SELECT * FROM pedidos_oracao_visitas WHERE id = ?",
-            (cur.lastrowid,),
+            (pedido_id,),
         ).fetchone()
         conn.commit()
         return dict(pedido)
@@ -670,7 +735,8 @@ def criar_conteudo(
 ):
     exigir_role(usuario, ("pastor", "admin"))
     with get_conn() as conn:
-        cur = conn.execute(
+        conteudo_id = insert_and_get_id(
+            conn,
             """
             INSERT INTO conteudos_mural (tipo, titulo, descricao, url_midia, ativo, criado_por)
             VALUES (?, ?, ?, ?, ?, ?)
@@ -686,7 +752,7 @@ def criar_conteudo(
         )
         item = conn.execute(
             "SELECT * FROM conteudos_mural WHERE id = ?",
-            (cur.lastrowid,),
+            (conteudo_id,),
         ).fetchone()
         conn.commit()
         return dict(item)
@@ -757,7 +823,8 @@ def criar_conteudo_secao(
         raise HTTPException(status_code=400, detail="O título é obrigatório.")
     url = validar_url_publica(payload.url)
     with get_conn() as conn:
-        cur = conn.execute(
+        conteudo_id = insert_and_get_id(
+            conn,
             """
             INSERT INTO conteudos_secoes (
                 secao, titulo, descricao, referencia, detalhes,
@@ -778,7 +845,7 @@ def criar_conteudo_secao(
         )
         item = conn.execute(
             "SELECT * FROM conteudos_secoes WHERE id = ?",
-            (cur.lastrowid,),
+            (conteudo_id,),
         ).fetchone()
         conn.commit()
         return dict(item)
@@ -802,7 +869,7 @@ def remover_conteudo_secao(
 
 
 def listar_agenda_serializada(
-    conn: sqlite3.Connection,
+    conn: Any,
     categoria: Optional[CategoriaAgenda] = None,
     agenda_id: Optional[int] = None,
 ) -> list[dict]:
@@ -911,7 +978,8 @@ def criar_agenda(
         )
 
     with get_conn() as conn:
-        cur = conn.execute(
+        agenda_id = insert_and_get_id(
+            conn,
             """
             INSERT INTO agenda_escalas (
                 titulo, categoria, ministerio_departamento, descricao, data_evento, criado_por
@@ -927,7 +995,6 @@ def criar_agenda(
                 usuario["id"],
             ),
         )
-        agenda_id = cur.lastrowid
         conn.executemany(
             """
             INSERT INTO agenda_participantes (
@@ -994,7 +1061,7 @@ def listar_usuarios_discipulado(usuario: dict = Depends(obter_usuario_atual)):
             """
             SELECT id, nome_completo, username
             FROM usuarios
-            ORDER BY nome_completo COLLATE NOCASE ASC
+            ORDER BY LOWER(nome_completo) ASC
             """
         ).fetchall()
         return [dict(row) for row in rows]
@@ -1013,17 +1080,18 @@ def criar_discipulado(
         )
 
     with get_conn() as conn:
-        participantes = conn.execute(
-            "SELECT COUNT(*) FROM usuarios WHERE id IN (?, ?)",
+        quantidade_participantes = conn.execute(
+            "SELECT COUNT(*) AS total FROM usuarios WHERE id IN (?, ?)",
             (payload.discipulador_id, payload.discipulo_id),
-        ).fetchone()[0]
-        if participantes != 2:
+        ).fetchone()["total"]
+        if quantidade_participantes != 2:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Discipulador ou discípulo não encontrado.",
             )
 
-        cur = conn.execute(
+        discipulado_id = insert_and_get_id(
+            conn,
             """
             INSERT INTO discipulados (
                 discipulador_id, discipulo_id, data_encontro, observacoes, concluido
@@ -1040,7 +1108,7 @@ def criar_discipulado(
         )
         item = conn.execute(
             "SELECT * FROM discipulados WHERE id = ?",
-            (cur.lastrowid,),
+            (discipulado_id,),
         ).fetchone()
         conn.commit()
         return dict(item)
